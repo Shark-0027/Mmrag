@@ -1,0 +1,58 @@
+import { Routes, Route, Link, useLocation } from 'react-router-dom'
+import Chat from './pages/Chat'
+import Documents from './pages/Documents'
+import History from './pages/History'
+
+function App() {
+  const location = useLocation()
+
+  const isActive = (path) => {
+    return location.pathname === path ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-600 hover:text-gray-900'
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* 导航栏 */}
+      <nav className="bg-white shadow-sm border-b">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between h-16">
+            <div className="flex items-center">
+              <h1 className="text-xl font-bold text-gray-800">RAG 知识库</h1>
+            </div>
+            <div className="flex space-x-8">
+              <Link
+                to="/"
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium ${isActive('/')}`}
+              >
+                问答
+              </Link>
+              <Link
+                to="/documents"
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium ${isActive('/documents')}`}
+              >
+                文档管理
+              </Link>
+              <Link
+                to="/history"
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium ${isActive('/history')}`}
+              >
+                历史记录
+              </Link>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      {/* 主内容区域 */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <Routes>
+          <Route path="/" element={<Chat />} />
+          <Route path="/documents" element={<Documents />} />
+          <Route path="/history" element={<History />} />
+        </Routes>
+      </main>
+    </div>
+  )
+}
+
+export default App
