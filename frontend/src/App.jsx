@@ -2,9 +2,12 @@ import { Routes, Route, Link, useLocation } from 'react-router-dom'
 import Chat from './pages/Chat'
 import Documents from './pages/Documents'
 import History from './pages/History'
+import Settings from './components/Settings'
+import { useState } from 'react'
 
 function App() {
   const location = useLocation()
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const isActive = (path) => {
     return location.pathname === path ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-600 hover:text-gray-900'
@@ -38,6 +41,12 @@ function App() {
               >
                 历史记录
               </Link>
+              <button
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex items-center px-1 pt-1 border-b-2 border-transparent text-sm font-medium text-gray-600 hover:text-gray-900 hover:border-gray-300"
+              >
+                设置
+              </button>
             </div>
           </div>
         </div>
@@ -51,6 +60,9 @@ function App() {
           <Route path="/history" element={<History />} />
         </Routes>
       </main>
+
+      {/* 设置弹窗 */}
+      <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   )
 }

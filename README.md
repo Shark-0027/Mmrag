@@ -9,6 +9,7 @@
 - **对话历史**：自动保存所有问答记录，可随时查看历史对话
 - **流式回答**：实时流式输出 AI 回答，体验更流畅
 - **双模式 Embedding**：支持 Ollama 本地开源模型（免费）或 OpenAI API
+- **灵活配置**：支持在界面直接切换聊天模型和向量模型，无需修改配置文件
 
 ## 技术栈
 
@@ -102,6 +103,16 @@
 1. 点击顶部导航栏「文档管理」
 2. 点击对应文档的「删除」按钮
 
+### 5. 设置模型
+
+1. 点击顶部导航栏「设置」
+2. 填写以下配置：
+   - **API Key**：你的 API 密钥（留空则不更改）
+   - **Base URL**：API 端点地址（如使用阿里云：https://dashscope.aliyuncs.com/compatible-mode/v1）
+   - **聊天模型**：用于回答的 LLM 模型名称（如 qwen3.5-plus）
+   - **向量模型**：用于 Embedding 的模型名称（如 qwen3-vl-embedding）
+3. 点击「保存」
+
 ## API 接口
 
 | 接口 | 方法 | 说明 |
@@ -113,6 +124,8 @@
 | `/api/chat/stream` | POST | 问答（流式） |
 | `/api/history` | GET | 获取对话历史 |
 | `/api/history/{id}` | GET | 获取对话详情 |
+| `/api/settings` | GET | 获取当前设置 |
+| `/api/settings` | POST | 更新设置 |
 
 ## 项目结构
 
@@ -123,13 +136,16 @@ rag-app/
 │   ├── routers/             # API 路由
 │   │   ├── upload.py
 │   │   ├── chat.py
-│   │   └── history.py
+│   │   ├── history.py
+│   │   └── settings.py
 │   ├── services/            # 业务逻辑
 │   │   ├── db.py
 │   │   └── rag.py
 │   └── requirements.txt
 ├── frontend/                # React 前端
 │   ├── src/
+│   │   ├── components/
+│   │   │   └── Settings.jsx   # 设置弹窗组件
 │   │   ├── pages/
 │   │   │   ├── Chat.jsx
 │   │   │   ├── Documents.jsx
