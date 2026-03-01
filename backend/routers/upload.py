@@ -30,7 +30,7 @@ async def upload_document(file: UploadFile = File(...)):
     """
     上传文档接口
 
-    支持 PDF 和 TXT 格式的文件上传，
+    支持 PDF、TXT、DOCX 和 MD 格式的文件上传，
     自动进行文本提取、切分和向量存储
 
     Args:
@@ -40,13 +40,13 @@ async def upload_document(file: UploadFile = File(...)):
         上传结果信息
     """
     # 验证文件类型
-    allowed_extensions = {'.pdf', '.txt'}
+    allowed_extensions = {'.pdf', '.txt', '.docx', '.md'}
     ext = os.path.splitext(file.filename)[1].lower()
 
     if ext not in allowed_extensions:
         raise HTTPException(
             status_code=400,
-            detail=f"不支持的文件类型: {ext}，仅支持 PDF 和 TXT"
+            detail=f"不支持的文件类型: {ext}，仅支持 PDF、TXT、DOCX 和 MD"
         )
 
     # 保存上传的文件到临时目录

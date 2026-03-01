@@ -13,6 +13,7 @@ load_dotenv()
 import chromadb
 from chromadb.config import Settings
 from pypdf import PdfReader
+from docx import Document
 from openai import OpenAI
 
 # 获取环境变量配置
@@ -64,6 +65,10 @@ class RAGService:
             return self._load_pdf(file_path)
         elif ext == '.txt':
             return self._load_txt(file_path)
+        elif ext == '.docx':
+            return self._load_docx(file_path)
+        elif ext == '.md':
+            return self._load_md(file_path)
         else:
             raise ValueError(f"不支持的文件类型: {ext}")
 
@@ -89,6 +94,35 @@ class RAGService:
 
         Args:
             file_path: TXT 文件路径
+
+        Returns:
+            文档文本内容
+        """
+        with open(file_path, 'r', encoding='utf-8') as f:
+            return f.read()
+
+    def _load_docx(self, file_path: str) -> str:
+        """
+        加载 DOCX 文档
+
+        Args:
+            file_path: DOCX 文件路径
+
+        Returns:
+            文档文本内容
+        """
+        doc = Document(file_path)
+        text = []
+        for paragraph in doc.paragraphs:
+            text.append(paragraph.text)
+        return '\n'.join(text)
+
+    def _load_md(self, file_path: str) -> str:
+        """
+        加载 Markdown 文档
+
+        Args:
+            file_path: MD 文件路径
 
         Returns:
             文档文本内容

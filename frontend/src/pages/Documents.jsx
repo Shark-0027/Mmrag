@@ -85,11 +85,11 @@ function Documents() {
             <p className="text-sm text-gray-500">
               {uploading ? '上传中...' : '点击或拖拽文件到此区域上传'}
             </p>
-            <p className="text-xs text-gray-400 mt-1">支持 PDF、TXT 格式</p>
+            <p className="text-xs text-gray-400 mt-1">支持 PDF、TXT、DOCX、MD 格式</p>
           </div>
           <input
             type="file"
-            accept=".pdf,.txt"
+            accept=".pdf,.txt,.docx,.md"
             onChange={handleUpload}
             disabled={uploading}
             className="hidden"
