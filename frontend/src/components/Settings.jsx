@@ -3,12 +3,16 @@ import axios from 'axios'
 
 const API_BASE = 'http://127.0.0.1:8000'
 
-function Settings({ isOpen, onClose }) {
+function Settings({ isOpen, onClose, onSave }) {
   const [settings, setSettings] = useState({
     api_key: '',
     base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     chat_model: 'qwen3.5-plus',
-    embedding_model: 'qwen3-vl-embedding'
+    embedding_model: 'qwen3-vl-embedding',
+    models: '',
+    system_prompt: '',
+    temperature: 0.7,
+    top_p: 0.9
   })
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
@@ -26,7 +30,11 @@ function Settings({ isOpen, onClose }) {
         api_key: '',
         base_url: res.data.base_url,
         chat_model: res.data.chat_model,
-        embedding_model: res.data.embedding_model
+        embedding_model: res.data.embedding_model,
+        models: res.data.models ? res.data.models.join(',') : '',
+        system_prompt: res.data.system_prompt || '',
+        temperature: res.data.temperature || 0.7,
+        top_p: res.data.top_p || 0.9
       })
     } catch (err) {
       console.error('获取设置失败:', err)
@@ -45,9 +53,14 @@ function Settings({ isOpen, onClose }) {
       if (settings.base_url) data.base_url = settings.base_url
       if (settings.chat_model) data.chat_model = settings.chat_model
       if (settings.embedding_model) data.embedding_model = settings.embedding_model
+      if (settings.models) data.models = settings.models.split(',').map(m => m.trim()).filter(m => m)
+      if (settings.system_prompt) data.system_prompt = settings.system_prompt
+      if (settings.temperature !== null && settings.temperature !== undefined) data.temperature = settings.temperature
+      if (settings.top_p !== null && settings.top_p !== undefined) data.top_p = settings.top_p
 
       await axios.post(`${API_BASE}/api/settings`, data)
       setMessage('设置已保存')
+      if (onSave) onSave()
       setTimeout(() => {
         onClose()
         setMessage('')
@@ -63,7 +76,7 @@ function Settings({ isOpen, onClose }) {
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center p-4 border-b">
           <h2 className="text-lg font-semibold">设置</h2>
           <button
@@ -122,6 +135,65 @@ function Settings({ isOpen, onClose }) {
               onChange={(e) => setSettings({ ...settings, embedding_model: e.target.value })}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              可用模型列表
+            </label>
+            <input
+              type="text"
+              value={settings.models}
+              onChange={(e) => setSettings({ ...settings, models: e.target.value })}
+              placeholder="多个模型用逗号分隔，如: gpt-4o,qwen3.5-plus"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-xs text-gray-500 mt-1">多个模型用逗号分隔，聊天时可快速切换</p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              系统提示词
+            </label>
+            <textarea
+              value={settings.system_prompt}
+              onChange={(e) => setSettings({ ...settings, system_prompt: e.target.value })}
+              placeholder="你是一个有帮助的AI助手..."
+              rows={3}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              温度 (Temperature)
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="2"
+              value={settings.temperature}
+              onChange={(e) => setSettings({ ...settings, temperature: parseFloat(e.target.value) })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-xs text-gray-500 mt-1">控制输出的随机性，值越高回答越有创意，值越低回答越稳定 (0-2)</p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Top P
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="1"
+              value={settings.top_p}
+              onChange={(e) => setSettings({ ...settings, top_p: parseFloat(e.target.value) })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-xs text-gray-500 mt-1">核采样参数，控制词汇选择范围，值越小选择的词汇越少、越确定 (0-1)</p>
           </div>
 
           {message && (

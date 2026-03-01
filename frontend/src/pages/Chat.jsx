@@ -7,17 +7,35 @@ function Chat() {
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState([])
   const [loading, setLoading] = useState(false)
+  const [availableModels, setAvailableModels] = useState([])
+  const [selectedModel, setSelectedModel] = useState('')
+  const [temperature, setTemperature] = useState(0.7)
+  const [topP, setTopP] = useState(0.9)
   const messagesEndRef = useRef(null)
 
   // 加载文档列表
   useEffect(() => {
     fetchDocuments()
+    fetchSettings()
   }, [])
 
   // 自动滚动到底部
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  const handleApplySettings = async () => {
+    try {
+      await axios.post('/api/settings', {
+        temperature: temperature,
+        top_p: topP
+      })
+      alert('设置已应用')
+    } catch (error) {
+      console.error('保存设置失败:', error)
+      alert('保存设置失败')
+    }
+  }
 
   const fetchDocuments = async () => {
     try {
@@ -28,6 +46,30 @@ function Chat() {
       }
     } catch (error) {
       console.error('获取文档列表失败:', error)
+    }
+  }
+
+  const fetchSettings = async () => {
+    try {
+      const response = await axios.get('/api/settings')
+      // 设置可用模型列表
+      if (response.data.models && response.data.models.length > 0) {
+        setAvailableModels(response.data.models)
+        setSelectedModel(response.data.models[0])
+      } else {
+        // 兼容旧版本：如果没有 models 字段，使用 chat_model
+        setAvailableModels([response.data.chat_model])
+        setSelectedModel(response.data.chat_model)
+      }
+      // 加载温度和 top_p 设置
+      if (response.data.temperature !== undefined) {
+        setTemperature(response.data.temperature)
+      }
+      if (response.data.top_p !== undefined) {
+        setTopP(response.data.top_p)
+      }
+    } catch (error) {
+      console.error('获取设置失败:', error)
     }
   }
 
@@ -46,39 +88,33 @@ function Chat() {
     try {
       const response = await axios.post('/api/chat/stream', {
         doc_id: parseInt(selectedDoc),
-        question: question
+        question: question,
+        model: selectedModel
       }, {
-        responseType: 'blob'
+        responseType: 'text'
       })
 
-      const reader = response.data.stream().getReader()
-      const decoder = new TextDecoder()
+      // 使用 text 模式解析 SSE 数据
+      const text = response.data
+      const lines = text.split('\n')
       let assistantMessage = ''
 
       setMessages(prev => [...prev, { role: 'assistant', content: '' }])
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-
-        const chunk = decoder.decode(value)
-        const lines = chunk.split('\n')
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const data = line.slice(6)
-            if (data === '[DONE]') continue
-            if (data.startsWith('[ERROR]')) {
-              console.error('Error:', data)
-              continue
-            }
-            assistantMessage += data
-            setMessages(prev => {
-              const newMessages = [...prev]
-              newMessages[newMessages.length - 1].content = assistantMessage
-              return newMessages
-            })
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const data = line.slice(6)
+          if (data === '[DONE]') continue
+          if (data.startsWith('[ERROR]')) {
+            console.error('Error:', data)
+            continue
           }
+          assistantMessage += data
+          setMessages(prev => {
+            const newMessages = [...prev]
+            newMessages[newMessages.length - 1].content = assistantMessage
+            return newMessages
+          })
         }
       }
     } catch (error) {
@@ -137,8 +173,78 @@ function Chat() {
         </div>
       </div>
 
+      {/* 生成参数设置 */}
+      <div className="bg-white rounded-lg shadow-sm border mb-4 p-4">
+        <div className="grid grid-cols-2 gap-6">
+          {/* 温度滑动条 */}
+          <div>
+            <div className="flex justify-between items-center mb-2">
+              <label className="text-sm font-medium text-gray-700">温度 (Temperature)</label>
+              <span className="text-sm text-gray-600">{temperature}</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="2"
+              step="0.1"
+              value={temperature}
+              onChange={(e) => setTemperature(parseFloat(e.target.value))}
+              className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+            />
+            <div className="flex justify-between text-xs text-gray-500 mt-1">
+              <span>精确</span>
+              <span>随机</span>
+            </div>
+          </div>
+
+          {/* Top_p 滑动条 */}
+          <div>
+            <div className="flex justify-between items-center mb-2">
+              <label className="text-sm font-medium text-gray-700">Top P</label>
+              <span className="text-sm text-gray-600">{topP}</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.1"
+              value={topP}
+              onChange={(e) => setTopP(parseFloat(e.target.value))}
+              className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+            />
+            <div className="flex justify-between text-xs text-gray-500 mt-1">
+              <span>集中</span>
+              <span>多样</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 应用按钮 */}
+        <div className="mt-4 flex justify-end">
+          <button
+            onClick={handleApplySettings}
+            className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm"
+          >
+            应用
+          </button>
+        </div>
+      </div>
+
       {/* 输入框 */}
-      <form onSubmit={handleSubmit} className="flex gap-4">
+      <form onSubmit={handleSubmit} className="flex gap-4 items-center">
+        {/* 模型选择 */}
+        <select
+          value={selectedModel}
+          onChange={(e) => setSelectedModel(e.target.value)}
+          className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+          disabled={loading}
+        >
+          {availableModels.map(model => (
+            <option key={model} value={model}>
+              {model}
+            </option>
+          ))}
+        </select>
         <input
           type="text"
           value={question}

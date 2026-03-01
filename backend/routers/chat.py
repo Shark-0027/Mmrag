@@ -18,6 +18,7 @@ class ChatRequest(BaseModel):
     """问答请求模型"""
     doc_id: int
     question: str
+    model: Optional[str] = None
 
 
 class ChatResponse(BaseModel):
@@ -62,7 +63,7 @@ async def create_chat(request: ChatRequest):
 
     # 生成回答
     full_answer = ""
-    for chunk in rag_service.stream_chat(request.doc_id, request.question, context_chunks):
+    for chunk in rag_service.stream_chat(request.doc_id, request.question, context_chunks, model=request.model):
         full_answer += chunk
 
     # 更新对话记录的回答
@@ -113,7 +114,7 @@ async def stream_chat(request: ChatRequest):
 
         try:
             # 流式生成回答
-            for chunk in rag_service.stream_chat(request.doc_id, request.question, context_chunks):
+            for chunk in rag_service.stream_chat(request.doc_id, request.question, context_chunks, model=request.model):
                 full_answer += chunk
                 # 发送数据块
                 yield f"data: {chunk}\n\n"

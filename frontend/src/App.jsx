@@ -8,6 +8,7 @@ import { useState } from 'react'
 function App() {
   const location = useLocation()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsKey, setSettingsKey] = useState(0)
 
   const isActive = (path) => {
     return location.pathname === path ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-600 hover:text-gray-900'
@@ -55,14 +56,14 @@ function App() {
       {/* 主内容区域 */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Routes>
-          <Route path="/" element={<Chat />} />
+          <Route path="/" element={<Chat key={settingsKey} />} />
           <Route path="/documents" element={<Documents />} />
           <Route path="/history" element={<History />} />
         </Routes>
       </main>
 
       {/* 设置弹窗 */}
-      <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <Settings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} onSave={() => setSettingsKey(k => k + 1)} />
     </div>
   )
 }

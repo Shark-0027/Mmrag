@@ -24,6 +24,9 @@ CHAT_MODEL = os.getenv("CHAT_MODEL", "gpt-4o")
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mxbai-embed-large")
 CHROMA_PERSIST_DIR = os.getenv("CHROMA_PERSIST_DIR", "./data/chroma")
+SYSTEM_PROMPT = os.getenv("SYSTEM_PROMPT", "你是一个有帮助的AI助手，请根据提供的上下文信息回答用户的问题。")
+TEMPERATURE = float(os.getenv("TEMPERATURE", "0.7"))
+TOP_P = float(os.getenv("TOP_P", "0.9"))
 
 
 class RAGService:
@@ -303,7 +306,7 @@ class RAGService:
         except Exception:
             pass  # 集合不存在时忽略
 
-    def stream_chat(self, doc_id: int, query: str, context_chunks: List[Dict[str, Any]]) -> Generator[str, None, None]:
+    def stream_chat(self, doc_id: int, query: str, context_chunks: List[Dict[str, Any]], model: str = None) -> Generator[str, None, None]:
         """
         流式生成回答
 
@@ -311,10 +314,17 @@ class RAGService:
             doc_id: 文档ID
             query: 用户问题
             context_chunks: 上下文文档片段
+            model: 使用的模型（可选，默认使用环境变量配置）
 
         生成:
             回答文本流
         """
+        # 动态读取环境变量（确保获取最新配置）
+        chat_model = model or os.getenv("CHAT_MODEL", "gpt-4o")
+        system_prompt = os.getenv("SYSTEM_PROMPT", "你是一个有帮助的AI助手，请根据提供的上下文信息回答用户的问题。")
+        temperature = float(os.getenv("TEMPERATURE", "0.7"))
+        top_p = float(os.getenv("TOP_P", "0.9"))
+
         # 构建上下文
         context = "\n\n".join([
             f"相关文档片段 {i+1}:\n{chunk['content']}"
@@ -339,7 +349,11 @@ class RAGService:
             response = ollama.generate(
                 model="qwen2.5",
                 prompt=prompt,
-                stream=False
+                stream=False,
+                options={
+                    "temperature": temperature,
+                    "top_p": top_p
+                }
             )
             # 逐字 yield 模拟流式输出
             for char in response['response']:
@@ -347,12 +361,14 @@ class RAGService:
         else:
             # 使用 OpenAI API 流式生成
             response = self.openai_client.chat.completions.create(
-                model=CHAT_MODEL,
+                model=chat_model,
                 messages=[
-                    {"role": "system", "content": "你是一个有帮助的AI助手，请根据提供的上下文信息回答用户的问题。"},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt}
                 ],
-                stream=True
+                stream=True,
+                temperature=temperature,
+                top_p=top_p
             )
 
             for chunk in response:
