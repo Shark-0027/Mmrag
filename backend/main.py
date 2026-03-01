@@ -5,7 +5,7 @@ RAG 知识库应用后端主入口
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.routers import upload, chat, history, settings
+from backend.routers import upload, chat, history, settings, knowledge_base, tags, documents
 from backend.services.db import db_service
 
 # 创建 FastAPI 应用
@@ -46,6 +46,9 @@ app.include_router(upload.router)
 app.include_router(chat.router)
 app.include_router(history.router)
 app.include_router(settings.router)
+app.include_router(knowledge_base.router)
+app.include_router(tags.router)
+app.include_router(documents.router)
 
 
 if __name__ == "__main__":

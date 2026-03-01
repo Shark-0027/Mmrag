@@ -16,7 +16,8 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 class ChatRequest(BaseModel):
     """问答请求模型"""
-    doc_id: int
+    doc_id: Optional[int] = None
+    kb_id: Optional[int] = None  # 知识库ID
     question: str
     model: Optional[str] = None
 
@@ -33,23 +34,44 @@ async def create_chat(request: ChatRequest):
     创建问答对话（非流式）
 
     Args:
-        request: 问答请求
+        request: 问答请求（支持 doc_id 或 kb_id）
 
     Returns:
         问答结果
     """
-    # 验证文档是否存在
-    documents = db_service.get_all_documents()
-    doc_ids = [doc.id for doc in documents]
+    # 验证参数
+    if not request.doc_id and not request.kb_id:
+        raise HTTPException(status_code=400, detail="请提供 doc_id 或 kb_id")
 
-    if request.doc_id not in doc_ids:
-        raise HTTPException(status_code=404, detail="文档不存在")
+    context_chunks = []
 
-    # 检索相关文档片段
-    try:
-        context_chunks = rag_service.search(request.doc_id, request.question)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"检索失败: {str(e)}")
+    if request.kb_id:
+        # 按知识库搜索
+        kb = db_service.get_knowledge_base(request.kb_id)
+        if not kb:
+            raise HTTPException(status_code=404, detail="知识库不存在")
+
+        # 检查知识库是否有文档
+        documents = db_service.get_all_documents(request.kb_id)
+        if not documents:
+            raise HTTPException(status_code=400, detail="知识库中没有文档")
+
+        try:
+            context_chunks = rag_service.search_by_kb(request.kb_id, request.question)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"检索失败: {str(e)}")
+    else:
+        # 按文档搜索
+        documents = db_service.get_all_documents()
+        doc_ids = [doc.id for doc in documents]
+
+        if request.doc_id not in doc_ids:
+            raise HTTPException(status_code=404, detail="文档不存在")
+
+        try:
+            context_chunks = rag_service.search(request.doc_id, request.question, kb_id=None)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"检索失败: {str(e)}")
 
     if not context_chunks:
         raise HTTPException(status_code=400, detail="未找到相关文档内容")
@@ -63,7 +85,13 @@ async def create_chat(request: ChatRequest):
 
     # 生成回答
     full_answer = ""
-    for chunk in rag_service.stream_chat(request.doc_id, request.question, context_chunks, model=request.model):
+    for chunk in rag_service.stream_chat(
+        request.doc_id or 0,
+        request.question,
+        context_chunks,
+        model=request.model,
+        kb_id=request.kb_id
+    ):
         full_answer += chunk
 
     # 更新对话记录的回答
@@ -80,23 +108,44 @@ async def stream_chat(request: ChatRequest):
     使用 Server-Sent Events (SSE) 实现流式响应
 
     Args:
-        request: 问答请求
+        request: 问答请求（支持 doc_id 或 kb_id）
 
     Returns:
         流式响应
     """
-    # 验证文档是否存在
-    documents = db_service.get_all_documents()
-    doc_ids = [doc.id for doc in documents]
+    # 验证参数
+    if not request.doc_id and not request.kb_id:
+        raise HTTPException(status_code=400, detail="请提供 doc_id 或 kb_id")
 
-    if request.doc_id not in doc_ids:
-        raise HTTPException(status_code=404, detail="文档不存在")
+    context_chunks = []
 
-    # 检索相关文档片段
-    try:
-        context_chunks = rag_service.search(request.doc_id, request.question)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"检索失败: {str(e)}")
+    if request.kb_id:
+        # 按知识库搜索
+        kb = db_service.get_knowledge_base(request.kb_id)
+        if not kb:
+            raise HTTPException(status_code=404, detail="知识库不存在")
+
+        # 检查知识库是否有文档
+        documents = db_service.get_all_documents(request.kb_id)
+        if not documents:
+            raise HTTPException(status_code=400, detail="知识库中没有文档")
+
+        try:
+            context_chunks = rag_service.search_by_kb(request.kb_id, request.question)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"检索失败: {str(e)}")
+    else:
+        # 按文档搜索
+        documents = db_service.get_all_documents()
+        doc_ids = [doc.id for doc in documents]
+
+        if request.doc_id not in doc_ids:
+            raise HTTPException(status_code=404, detail="文档不存在")
+
+        try:
+            context_chunks = rag_service.search(request.doc_id, request.question)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"检索失败: {str(e)}")
 
     if not context_chunks:
         raise HTTPException(status_code=400, detail="未找到相关文档内容")
@@ -114,7 +163,13 @@ async def stream_chat(request: ChatRequest):
 
         try:
             # 流式生成回答
-            for chunk in rag_service.stream_chat(request.doc_id, request.question, context_chunks, model=request.model):
+            for chunk in rag_service.stream_chat(
+                request.doc_id or 0,
+                request.question,
+                context_chunks,
+                model=request.model,
+                kb_id=request.kb_id
+            ):
                 full_answer += chunk
                 # 发送数据块
                 yield f"data: {chunk}\n\n"

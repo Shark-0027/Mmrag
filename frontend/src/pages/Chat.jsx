@@ -3,7 +3,9 @@ import axios from 'axios'
 
 function Chat() {
   const [documents, setDocuments] = useState([])
+  const [knowledgeBases, setKnowledgeBases] = useState([])
   const [selectedDoc, setSelectedDoc] = useState('')
+  const [selectedKB, setSelectedKB] = useState('')
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState([])
   const [loading, setLoading] = useState(false)
@@ -11,10 +13,12 @@ function Chat() {
   const [selectedModel, setSelectedModel] = useState('')
   const [temperature, setTemperature] = useState(0.7)
   const [topP, setTopP] = useState(0.9)
+  const [chatMode, setChatMode] = useState('doc') // 'doc' or 'kb'
   const messagesEndRef = useRef(null)
 
-  // 加载文档列表
+  // 加载数据
   useEffect(() => {
+    fetchKnowledgeBases()
     fetchDocuments()
     fetchSettings()
   }, [])
@@ -24,16 +28,12 @@ function Chat() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  const handleApplySettings = async () => {
+  const fetchKnowledgeBases = async () => {
     try {
-      await axios.post('/api/settings', {
-        temperature: temperature,
-        top_p: topP
-      })
-      alert('设置已应用')
+      const response = await axios.get('/api/knowledge-bases')
+      setKnowledgeBases(response.data)
     } catch (error) {
-      console.error('保存设置失败:', error)
-      alert('保存设置失败')
+      console.error('获取知识库列表失败:', error)
     }
   }
 
@@ -41,9 +41,6 @@ function Chat() {
     try {
       const response = await axios.get('/api/documents')
       setDocuments(response.data)
-      if (response.data.length > 0) {
-        setSelectedDoc(response.data[0].id.toString())
-      }
     } catch (error) {
       console.error('获取文档列表失败:', error)
     }
@@ -73,10 +70,29 @@ function Chat() {
     }
   }
 
+  const handleApplySettings = async () => {
+    try {
+      await axios.post('/api/settings', {
+        temperature: temperature,
+        top_p: topP
+      })
+      alert('设置已应用')
+    } catch (error) {
+      console.error('保存设置失败:', error)
+      alert('保存设置失败')
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
 
-    if (!selectedDoc || !question.trim()) {
+    if (!question.trim()) return
+    if (chatMode === 'doc' && !selectedDoc) {
+      alert('请选择文档')
+      return
+    }
+    if (chatMode === 'kb' && !selectedKB) {
+      alert('请选择知识库')
       return
     }
 
@@ -86,11 +102,18 @@ function Chat() {
     setLoading(true)
 
     try {
-      const response = await axios.post('/api/chat/stream', {
-        doc_id: parseInt(selectedDoc),
+      const requestData = {
         question: question,
         model: selectedModel
-      }, {
+      }
+
+      if (chatMode === 'doc') {
+        requestData.doc_id = parseInt(selectedDoc)
+      } else {
+        requestData.kb_id = parseInt(selectedKB)
+      }
+
+      const response = await axios.post('/api/chat/stream', requestData, {
         responseType: 'text'
       })
 
@@ -119,7 +142,8 @@ function Chat() {
       }
     } catch (error) {
       console.error('提问失败:', error)
-      setMessages(prev => [...prev, { role: 'assistant', content: '抱歉，出现了一些问题，请稍后重试。' }])
+      const errorMsg = error.response?.data?.detail || '抱歉，出现了一些问题，请稍后重试。'
+      setMessages(prev => [...prev, { role: 'assistant', content: errorMsg }])
     } finally {
       setLoading(false)
     }
@@ -127,26 +151,75 @@ function Chat() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      {/* 文档选择 */}
+      {/* 聊天模式选择 */}
+      <div className="bg-white rounded-lg shadow-sm border p-4 mb-4">
+        <div className="flex items-center gap-4">
+          <span className="text-sm font-medium text-gray-700">聊天模式:</span>
+          <div className="flex gap-4">
+            <label className="flex items-center">
+              <input
+                type="radio"
+                name="chatMode"
+                value="doc"
+                checked={chatMode === 'doc'}
+                onChange={(e) => setChatMode(e.target.value)}
+                className="mr-2"
+              />
+              按文档聊天
+            </label>
+            <label className="flex items-center">
+              <input
+                type="radio"
+                name="chatMode"
+                value="kb"
+                checked={chatMode === 'kb'}
+                onChange={(e) => setChatMode(e.target.value)}
+                className="mr-2"
+              />
+              按知识库聊天
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* 文档/知识库选择 */}
       <div className="mb-6">
         <label className="block text-sm font-medium text-gray-700 mb-2">
-          选择文档
+          {chatMode === 'doc' ? '选择文档' : '选择知识库'}
         </label>
-        <select
-          value={selectedDoc}
-          onChange={(e) => setSelectedDoc(e.target.value)}
-          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        >
-          {documents.length === 0 ? (
-            <option value="">暂无文档，请先上传文档</option>
-          ) : (
-            documents.map(doc => (
-              <option key={doc.id} value={doc.id}>
-                {doc.filename}
-              </option>
-            ))
-          )}
-        </select>
+        {chatMode === 'doc' ? (
+          <select
+            value={selectedDoc}
+            onChange={(e) => setSelectedDoc(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          >
+            {documents.length === 0 ? (
+              <option value="">暂无文档，请先上传文档</option>
+            ) : (
+              documents.map(doc => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.filename}
+                </option>
+              ))
+            )}
+          </select>
+        ) : (
+          <select
+            value={selectedKB}
+            onChange={(e) => setSelectedKB(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          >
+            {knowledgeBases.length === 0 ? (
+              <option value="">暂无知识库，请先创建知识库</option>
+            ) : (
+              knowledgeBases.map(kb => (
+                <option key={kb.id} value={kb.id}>
+                  {kb.name} ({kb.type === 'independent' ? '独立向量库' : '分组'})
+                </option>
+              ))
+            )}
+          </select>
+        )}
       </div>
 
       {/* 聊天记录 */}
@@ -154,7 +227,7 @@ function Chat() {
         <div className="p-4 space-y-4">
           {messages.length === 0 ? (
             <div className="text-center text-gray-500 py-16">
-              <p>请选择文档并输入问题开始问答</p>
+              <p>请选择{chatMode === 'doc' ? '文档' : '知识库'}并输入问题开始问答</p>
             </div>
           ) : (
             messages.map((msg, index) => (
@@ -251,11 +324,11 @@ function Chat() {
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="请输入您的问题..."
           className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          disabled={loading || documents.length === 0}
+          disabled={loading}
         />
         <button
           type="submit"
-          disabled={loading || !selectedDoc || !question.trim()}
+          disabled={loading || (chatMode === 'doc' ? !selectedDoc : !selectedKB) || !question.trim()}
           className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed"
         >
           {loading ? '回答中...' : '发送'}

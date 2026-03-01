@@ -3,17 +3,49 @@ import axios from 'axios'
 
 function Documents() {
   const [documents, setDocuments] = useState([])
+  const [knowledgeBases, setKnowledgeBases] = useState([])
+  const [tags, setTags] = useState([])
+  const [selectedKB, setSelectedKB] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [deleting, setDeleting] = useState(null)
+  const [rebuilding, setRebuilding] = useState(null)
   const [message, setMessage] = useState({ type: '', text: '' })
+  const [showTagModal, setShowTagModal] = useState(false)
+  const [selectedDoc, setSelectedDoc] = useState(null)
+  const [docTags, setDocTags] = useState([])
+  const [newTagName, setNewTagName] = useState('')
+
+  useEffect(() => {
+    fetchKnowledgeBases()
+    fetchTags()
+  }, [])
 
   useEffect(() => {
     fetchDocuments()
-  }, [])
+  }, [selectedKB])
+
+  const fetchKnowledgeBases = async () => {
+    try {
+      const response = await axios.get('/api/knowledge-bases')
+      setKnowledgeBases(response.data)
+    } catch (error) {
+      console.error('获取知识库列表失败:', error)
+    }
+  }
+
+  const fetchTags = async () => {
+    try {
+      const response = await axios.get('/api/tags')
+      setTags(response.data)
+    } catch (error) {
+      console.error('获取标签列表失败:', error)
+    }
+  }
 
   const fetchDocuments = async () => {
     try {
-      const response = await axios.get('/api/documents')
+      const url = selectedKB ? `/api/documents?kb_id=${selectedKB}` : '/api/documents'
+      const response = await axios.get(url)
       setDocuments(response.data)
     } catch (error) {
       console.error('获取文档列表失败:', error)
@@ -30,9 +62,12 @@ function Documents() {
 
     const formData = new FormData()
     formData.append('file', file)
+    if (selectedKB) {
+      formData.append('kb_id', selectedKB)
+    }
 
     try {
-      const response = await axios.post('/api/upload', formData, {
+      const response = await axios.post('/api/documents/upload', formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }
@@ -65,6 +100,78 @@ function Documents() {
     }
   }
 
+  const handleRebuild = async (docId) => {
+    if (!confirm('确定要重建此文档的索引吗？')) return
+
+    setRebuilding(docId)
+    showMessage('', '')
+
+    try {
+      const response = await axios.post(`/api/documents/${docId}/rebuild`)
+      showMessage('success', `索引重建成功，共 ${response.data.chunks} 个片段`)
+    } catch (error) {
+      const errorMsg = error.response?.data?.detail || '索引重建失败'
+      showMessage('error', errorMsg)
+    } finally {
+      setRebuilding(null)
+    }
+  }
+
+  const openTagModal = async (doc) => {
+    setSelectedDoc(doc)
+    try {
+      const response = await axios.get(`/api/tags/documents/${doc.id}`)
+      setDocTags(response.data)
+    } catch (error) {
+      setDocTags([])
+    }
+    setShowTagModal(true)
+  }
+
+  const handleAddTag = async (tagId) => {
+    if (!selectedDoc) return
+    try {
+      await axios.post(`/api/tags/documents/${selectedDoc.id}/tags/${tagId}`)
+      const response = await axios.get(`/api/tags/documents/${selectedDoc.id}`)
+      setDocTags(response.data)
+    } catch (error) {
+      console.error('添加标签失败:', error)
+    }
+  }
+
+  const handleRemoveTag = async (tagId) => {
+    if (!selectedDoc) return
+    try {
+      await axios.delete(`/api/tags/documents/${selectedDoc.id}/tags/${tagId}`)
+      const response = await axios.get(`/api/tags/documents/${selectedDoc.id}`)
+      setDocTags(response.data)
+    } catch (error) {
+      console.error('移除标签失败:', error)
+    }
+  }
+
+  const handleCreateTag = async (e) => {
+    e.preventDefault()
+    if (!newTagName.trim()) return
+    try {
+      await axios.post('/api/tags', { name: newTagName })
+      setNewTagName('')
+      fetchTags()
+    } catch (error) {
+      console.error('创建标签失败:', error)
+    }
+  }
+
+  const handleDeleteTag = async (tagId) => {
+    if (!confirm('确定要删除这个标签吗？')) return
+    try {
+      await axios.delete(`/api/tags/${tagId}`)
+      fetchTags()
+    } catch (error) {
+      console.error('删除标签失败:', error)
+    }
+  }
+
   const showMessage = (type, text) => {
     setMessage({ type, text })
     if (type && text) {
@@ -72,8 +179,28 @@ function Documents() {
     }
   }
 
+  // 检查文档是否已有某个标签
+  const hasTag = (tagId) => docTags.some(t => t.id === tagId)
+
   return (
     <div className="max-w-4xl mx-auto">
+      {/* 知识库选择 */}
+      <div className="bg-white rounded-lg shadow-sm border p-4 mb-4">
+        <div className="flex items-center gap-4">
+          <span className="text-sm font-medium text-gray-700">知识库:</span>
+          <select
+            value={selectedKB || ''}
+            onChange={(e) => setSelectedKB(e.target.value ? parseInt(e.target.value) : null)}
+            className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="">全部文档</option>
+            {knowledgeBases.map(kb => (
+              <option key={kb.id} value={kb.id}>{kb.name}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {/* 上传区域 */}
       <div className="bg-white rounded-lg shadow-sm border p-6 mb-6">
         <h2 className="text-lg font-medium mb-4">上传文档</h2>
@@ -106,6 +233,43 @@ function Documents() {
         )}
       </div>
 
+      {/* 标签管理 */}
+      <div className="bg-white rounded-lg shadow-sm border p-6 mb-6">
+        <h2 className="text-lg font-medium mb-4">标签管理</h2>
+        <div className="flex flex-wrap gap-2 mb-4">
+          {tags.map(tag => (
+            <span
+              key={tag.id}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm"
+              style={{ backgroundColor: tag.color + '20', color: tag.color }}
+            >
+              {tag.name}
+              <button
+                onClick={() => handleDeleteTag(tag.id)}
+                className="hover:opacity-70"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+        <form onSubmit={handleCreateTag} className="flex gap-2">
+          <input
+            type="text"
+            value={newTagName}
+            onChange={(e) => setNewTagName(e.target.value)}
+            placeholder="新标签名称"
+            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm"
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 bg-blue-500 text-white rounded-lg text-sm hover:bg-blue-600"
+          >
+            添加标签
+          </button>
+        </form>
+      </div>
+
       {/* 文档列表 */}
       <div className="bg-white rounded-lg shadow-sm border">
         <div className="px-6 py-4 border-b">
@@ -119,23 +283,96 @@ function Documents() {
         ) : (
           <ul className="divide-y divide-gray-200">
             {documents.map(doc => (
-              <li key={doc.id} className="px-6 py-4 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-900">{doc.filename}</p>
-                  <p className="text-sm text-gray-500">上传时间：{doc.created_at}</p>
+              <li key={doc.id} className="px-6 py-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">{doc.filename}</p>
+                    <p className="text-sm text-gray-500">上传时间：{new Date(doc.created_at).toLocaleString()}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => openTagModal(doc)}
+                      className="ml-4 px-3 py-1 text-sm text-blue-600 hover:bg-blue-50 rounded"
+                    >
+                      标签
+                    </button>
+                    <button
+                      onClick={() => handleRebuild(doc.id)}
+                      disabled={rebuilding === doc.id}
+                      className="ml-4 px-3 py-1 text-sm text-orange-600 hover:bg-orange-50 rounded disabled:opacity-50"
+                    >
+                      {rebuilding === doc.id ? '重建中...' : '重建索引'}
+                    </button>
+                    <button
+                      onClick={() => handleDelete(doc.id)}
+                      disabled={deleting === doc.id}
+                      className="ml-4 px-3 py-1 text-sm text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+                    >
+                      {deleting === doc.id ? '删除中...' : '删除'}
+                    </button>
+                  </div>
                 </div>
-                <button
-                  onClick={() => handleDelete(doc.id)}
-                  disabled={deleting === doc.id}
-                  className="ml-4 px-3 py-1 text-sm text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
-                >
-                  {deleting === doc.id ? '删除中...' : '删除'}
-                </button>
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {/* 标签弹窗 */}
+      {showTagModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-xl font-semibold">文档标签 - {selectedDoc?.filename}</h3>
+              <button onClick={() => setShowTagModal(false)} className="text-gray-500 hover:text-gray-700">
+                ✕
+              </button>
+            </div>
+            <div className="mb-4">
+              <p className="text-sm text-gray-600 mb-2">当前标签:</p>
+              <div className="flex flex-wrap gap-2">
+                {docTags.length === 0 ? (
+                  <span className="text-sm text-gray-400">暂无标签</span>
+                ) : (
+                  docTags.map(tag => (
+                    <span
+                      key={tag.id}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm"
+                      style={{ backgroundColor: tag.color + '20', color: tag.color }}
+                    >
+                      {tag.name}
+                      <button onClick={() => handleRemoveTag(tag.id)} className="hover:opacity-70">×</button>
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 mb-2">添加标签:</p>
+              <div className="flex flex-wrap gap-2">
+                {tags.filter(t => !hasTag(t.id)).map(tag => (
+                  <button
+                    key={tag.id}
+                    onClick={() => handleAddTag(tag.id)}
+                    className="px-3 py-1 rounded-full text-sm border hover:bg-gray-50"
+                    style={{ borderColor: tag.color, color: tag.color }}
+                  >
+                    + {tag.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end mt-6">
+              <button
+                onClick={() => setShowTagModal(false)}
+                className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

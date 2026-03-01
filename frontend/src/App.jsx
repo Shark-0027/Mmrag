@@ -3,6 +3,7 @@ import Chat from './pages/Chat'
 import Documents from './pages/Documents'
 import History from './pages/History'
 import Settings from './components/Settings'
+import KnowledgeBases from './pages/KnowledgeBases'
 import { useState } from 'react'
 
 function App() {
@@ -31,6 +32,12 @@ function App() {
                 问答
               </Link>
               <Link
+                to="/knowledge-bases"
+                className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium ${isActive('/knowledge-bases')}`}
+              >
+                知识库
+              </Link>
+              <Link
                 to="/documents"
                 className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium ${isActive('/documents')}`}
               >
@@ -57,6 +64,7 @@ function App() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Routes>
           <Route path="/" element={<Chat key={settingsKey} />} />
+          <Route path="/knowledge-bases" element={<KnowledgeBases />} />
           <Route path="/documents" element={<Documents />} />
           <Route path="/history" element={<History />} />
         </Routes>
